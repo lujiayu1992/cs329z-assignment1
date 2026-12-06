@@ -130,7 +130,7 @@ def live_answers(archive, lm) -> list[tuple[dict, dict]]:
     if "answers" not in _cache:
         items = eval_slice(load_fixture("email_qa.json"))
         search = make_search(archive)
-        with ThreadPoolExecutor(max_workers=8) as pool:
+        with ThreadPoolExecutor(max_workers=1) as pool:
             results = list(
                 pool.map(lambda item: adapters.run_email_qa(item["question"], search, lm), items)
             )

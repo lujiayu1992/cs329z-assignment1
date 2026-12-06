@@ -104,7 +104,7 @@ def test_email_is_not_modified():
 def test_live_accuracy(live_lm):
     """Agreement with the gold labels in tests/fixtures/priority_gold.json."""
     gold = eval_slice(load_fixture("priority_gold.json"))
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda item: adapters.run_priority(item["email"], live_lm), gold))
 
     wrong = []

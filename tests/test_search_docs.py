@@ -299,7 +299,7 @@ def test_read_doc_is_stable():
 # ----------------------------------------------------------------- live ---
 
 LIVE_MAX_TURNS = 12
-LIVE_WORKERS = 4
+LIVE_WORKERS = 1
 
 
 def result_tokens(transcript) -> int:

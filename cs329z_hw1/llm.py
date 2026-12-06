@@ -39,6 +39,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
+from cs329z_hw1.throttler import _wait_for_slot
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -277,6 +278,7 @@ class LM:
 
         self._check_budget()
         start = time.time()
+        _wait_for_slot()
         text, usage = self._complete(messages)
         elapsed = time.time() - start
         cost = usage.get("cost")
@@ -361,7 +363,7 @@ class LM:
             self._client = OpenAI(
                 base_url=OPENROUTER_URL,
                 api_key=key,
-                max_retries=6,
+                max_retries=1,
                 timeout=120,
                 default_headers={"X-Title": "CS329Z HW1"},
             )
