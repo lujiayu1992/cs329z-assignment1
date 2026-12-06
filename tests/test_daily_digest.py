@@ -99,7 +99,7 @@ def live_digests(archive, lm) -> list[tuple[dict, str]]:
         def run(day):
             return adapters.run_daily_digest([by_id[i] for i in day["email_ids"]], lm)
 
-        with ThreadPoolExecutor(max_workers=5) as pool:
+        with ThreadPoolExecutor(max_workers=1) as pool:
             _digests["days"] = list(zip(days, pool.map(run, days)))
     return _digests["days"]
 
