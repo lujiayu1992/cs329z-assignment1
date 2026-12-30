@@ -1,6 +1,7 @@
 from cs329z_hw1.tokenizer import tokenize
 from typing import TypedDict, Dict, List, Set, Tuple
-from collections import Counter
+from collections import Counter, defaultdict
+from math import log1p
 
 import math
 
@@ -10,9 +11,8 @@ B = 0.75
 
 # 1. We define a clear Type Schema documenting exactly what bm25_build returns
 class BM25IndexSchema(TypedDict):
-    inverted_index: Dict[str, List[int]]
-    doc_lens: Dict[int, int]
-    doc_term_counts: Dict[int, Dict[str, int]]
+    # Maps each term to a list of (doc_id, precomputed_bm25_score_contribution)
+    weighted_postings: Dict[str, List[Tuple[int, float]]]
     N: int
     avgdl: float
 
@@ -21,20 +21,49 @@ def bm25_build(docs: list[str]) -> BM25IndexSchema:
     inverted_index = {}  # term -> list of doc_ids (the index entries)
     doc_lens = {}  # doc_id -> length
     doc_term_counts = {}  # doc_id -> {term: count}
+    raw_postings: Dict[str, List[Tuple[int, int]]] = defaultdict(list)
+
     for doc_id, text in enumerate(docs):
-        encoded = tokenize(text)
-        doc_lens[doc_id] = len(encoded)
-        doc_term_counts[doc_id] = dict(Counter(encoded))
-        for token in set(encoded):
-            if token not in inverted_index:
-                inverted_index[token] = []
-            inverted_index[token].append(doc_id)
+        tokens = tokenize(text)
+        doc_lens[doc_id] = len(tokens)
+        for token, count in Counter(tokens).items():
+            raw_postings[token].append((doc_id, count))
+
+    N = len(docs)
+    avgdl = sum(doc_lens.values()) / len(docs) if docs else 0.0
+
+    idf = {
+        term: log1p((N - len(entries) + 0.5) / (len(entries) + 0.5))
+        for term, entries in raw_postings.items()
+    }
+
+    # 3. Precompute document length normalization factors
+    length_norms = [
+        K_1 * (1.0 - B + B * (dl / avgdl)) if avgdl else K_1 * (1.0 - B)
+        for dl in doc_lens.values()
+    ]
+
+    # 4. Precompute exact BM25 weights for each posting entry
+    k1_plus_1 = K_1 + 1
+    weighted_postings: Dict[str, List[Tuple[int, float]]] = {}
+
+    for term, entries in raw_postings.items():
+        scaled_idf = idf[term] * k1_plus_1
+        weighted_postings[term] = []
+        # We unpack 'f_td' (the term frequency in the current document) instead of 'count'
+        for doc_id, f_td in entries:
+            # Retrieve the precomputed length normalization factor for this document
+            doc_len_norm = length_norms[doc_id]
+
+            # Calculate the static weight using the standard formula:
+            # idf * ( f_td * (K_1 + 1) / (f_td + length_norm) )
+            weight = (scaled_idf * f_td) / (f_td + doc_len_norm)
+            weighted_postings[term].append((doc_id, weight))
+
     return {
-        "inverted_index": inverted_index,
-        "doc_lens": doc_lens,
-        "doc_term_counts": doc_term_counts,
-        "N": len(docs),
-        "avgdl": sum(doc_lens.values()) / len(docs) if docs else 0.0,
+        "weighted_postings": weighted_postings,
+        "N": N,
+        "avgdl": avgdl,
     }
 
 
@@ -54,36 +83,11 @@ def bm25_search(
         with ties broken ascending by doc_id.
     """
     unique_tokens = set(tokenize(query))
-    doc_ids_covered = {
-        doc_id
-        for token in unique_tokens
-        if token in bm25_index["inverted_index"]
-        for doc_id in bm25_index["inverted_index"][token]
-    }
-    scores = {
-        i: s
-        for i in doc_ids_covered
-        if (s := score(bm25_index, unique_tokens, i)) > 0.0
-    }
+    scores: Dict[int, float] = defaultdict(float)
+    postings = bm25_index["weighted_postings"]
+    for token in unique_tokens:
+        if token in postings:
+            for doc_id, weight in postings[token]:
+                scores[doc_id] += weight
     sorted_scores = dict(sorted(scores.items(), key=lambda item: (-item[1], item[0])))
     return list(sorted_scores.items())[:k]
-
-
-def score(bm25_index: BM25IndexSchema, unique_tokens: Set[str], doc_id: int) -> float:
-    score = 0.0
-    N = bm25_index["N"]
-    for token in unique_tokens:
-        n_t = 0
-        if token in bm25_index["inverted_index"]:
-            n_t = len(bm25_index["inverted_index"][token])
-        idf = math.log((N - n_t + 0.5) / (n_t + 0.5) + 1)
-        f_td = 0
-        if token in bm25_index["doc_term_counts"][doc_id]:
-            f_td = bm25_index["doc_term_counts"][doc_id][token]
-        if f_td > 0:
-            numerator = f_td * (K_1 + 1)
-            denominator = f_td + K_1 * (
-                1 - B + B * (bm25_index["doc_lens"][doc_id] / bm25_index["avgdl"])
-            )
-            score += idf * (numerator / denominator)
-    return score
