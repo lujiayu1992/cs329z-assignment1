@@ -40,7 +40,7 @@ from cs329z_hw1.types import (
     ToolSpec,
 )
 
-from cs329z_hw1.pipelines import priority, digest, bm25
+from cs329z_hw1.pipelines import priority, digest, bm25, email_qa
 
 # ======================================================================
 # Part 1: LLM pipelines
@@ -141,7 +141,7 @@ def run_email_qa(
       contain an accepted answer, and the ``support`` of every correct
       answer includes at least one gold email.
     """
-    raise NotImplementedError
+    return email_qa.run_email_qa(question, search, lm)
 
 
 # ======================================================================
